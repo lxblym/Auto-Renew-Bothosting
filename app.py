@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-import os, re, sys, time, random, requests, subprocess,ctypes
+import os, re, sys, time, random, requests, subprocess, ctypes
 from seleniumbase import SB
 
 # 环境变量配置(可以直接私库在双引号里填写)
@@ -398,7 +398,24 @@ def main():
                 sb.sleep(1)
                 sb.click('button[type="submit"]') # 点击登录按钮
                 print("🖱️ 提交登录按钮")
-                sb.sleep(6)  # 等待页面加载
+
+                # 等待页面自动跳转离开 /login（最多等 15 秒），避免网络慢时打断登录请求
+                for _ in range(15):
+                    sb.sleep(1)
+                    if "/login" not in sb.get_current_url():
+                        break
+
+                after_url = sb.get_current_url()
+                print(f"🔍 提交后URL: {after_url}")
+
+                # 如果仍停留在登录页，打印页面可见文本以便排查具体报错
+                if "/login" in after_url:
+                    try:
+                        err_text = sb.get_page_text().strip().replace("\n", " | ")
+                        print(f"⚠️ 登录页提示内容: {err_text[:400]}")
+                    except Exception as e:
+                        print(f"⚠️ 读取登录页提示失败: {e}")
+
                 sb.wait_for_ready_state_complete()
                 sb.open(f"{BASE_URL}/dash/billings")
                 sb.wait_for_ready_state_complete()
@@ -413,7 +430,7 @@ def main():
                 else:
                     print(f"❌ Password 登录后仍未到达账单页，当前URL: {current_url}")
             except Exception as e:
-                    print(f"❌ Password 登录过程异常: {type(e).__name__}: {str(e)[:150]}")
+                print(f"❌ Password 登录过程异常: {type(e).__name__}: {str(e)[:150]}")
 
         if not login_ok:
             send_telegram_message(format_notification("❌ 登录失败", error="Password 登录失败"))
