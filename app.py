@@ -5,10 +5,10 @@ import os, re, sys, time, random, requests, subprocess, ctypes
 from seleniumbase import SB
 
 # 环境变量配置(可以直接私库在双引号里填写)
-EMAIL         = os.environ.get("EMAIL") or ""           # 邮箱必填，登录和通知使用
-PASSWORD      = os.environ.get("PASSWORD") or ""        # 主用密码登录方式, 失败时才使用,必须填写
-TG_CHAT_ID    = os.environ.get("TG_CHAT_ID") or ""      # TG chat id,不填写不通知，需和bot token一起填写生效
-TG_BOT_TOKEN  = os.environ.get("TG_BOT_TOKEN") or ""    # TG bot token 
+EMAIL         = (os.environ.get("EMAIL") or "").strip()         # 邮箱必填，登录和通知使用
+PASSWORD      = (os.environ.get("PASSWORD") or "").strip()      # 主用密码登录方式, 失败时才使用,必须填写
+TG_CHAT_ID    = (os.environ.get("TG_CHAT_ID") or "").strip()    # TG chat id,不填写不通知，需和bot token一起填写生效
+TG_BOT_TOKEN  = (os.environ.get("TG_BOT_TOKEN") or "").strip()  # TG bot token 
 
 BASE_URL = "https://bot-hosting.net"
 
@@ -71,6 +71,31 @@ def js(sb, script, default=None, errors=None):
             if errors is not None:
                 errors.append(f"cdp.evaluate: {type(e2).__name__}: {e2}")
             return default
+
+# 兼容 React/Vue/Next.js 的稳健填表函数
+def fill_input(sb, selector: str, value: str, label: str = ""):
+    sb.wait_for_element_visible(selector, timeout=15)
+    sb.click(selector)
+    sb.sleep(0.3)
+    sb.type(selector, value)
+    sb.sleep(0.3)
+
+    # 校验是否真正写入，没写入则用 React 原生 setter 兜底并触发事件
+    cur_len = js(sb, f"var el = document.querySelector({selector!r}); return el ? el.value.length : -1;", -1)
+    if cur_len != len(value):
+        js(sb, f"""
+            var el = document.querySelector({selector!r});
+            if (el) {{
+                var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+                setter.call(el, {value!r});
+                el.dispatchEvent(new Event('input', {{ bubbles: true }}));
+                el.dispatchEvent(new Event('change', {{ bubbles: true }}));
+                el.dispatchEvent(new Event('blur', {{ bubbles: true }}));
+            }}
+        """)
+        sb.sleep(0.3)
+        cur_len = js(sb, f"var el = document.querySelector({selector!r}); return el ? el.value.length : -1;", -1)
+    print(f"   [fill] {label or selector}: 目标长度={len(value)}, 实际写入长度={cur_len}")
 
 # Turnstile 定位失败时的现场诊断快照
 def diag_turnstile_dom(sb, errors=None):
@@ -378,10 +403,10 @@ def main():
                 sb.click('button[type="submit"]') # 点击 Continue with email 按钮
                 sb.sleep(12)  # 等待页面加载
                 print(f"📧 填写邮箱...")
-                sb.input('input[type="email"]', EMAIL)
+                fill_input(sb, 'input[type="email"]', EMAIL, "email")
                 sb.sleep(1)
                 print(f"🔑 填写密码...")
-                sb.input('input[type="password"]', PASSWORD)
+                fill_input(sb, 'input[type="password"]', PASSWORD, "password")
                 sb.sleep(3)
 
                 if wait_turnstile_present(sb):
