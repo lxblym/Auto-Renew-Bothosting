@@ -396,6 +396,16 @@ def main():
                 else:
                     print("ℹ️ 未检测到 Turnstile")
                 sb.sleep(1)
+
+                # 打印当前页面上所有 submit 按钮的状态，确认点对了按钮
+                btns = js(sb, """
+                    return Array.from(document.querySelectorAll('button[type="submit"]')).map(function(b, i) {
+                        var r = b.getBoundingClientRect();
+                        return i + ': text=' + (b.innerText || '').trim() + ' disabled=' + b.disabled + ' visible=' + (r.width > 0 && r.height > 0);
+                    }).join(' ; ');
+                """, "")
+                print(f"🔎 提交按钮状态: {btns}")
+
                 sb.click('button[type="submit"]') # 点击登录按钮
                 print("🖱️ 提交登录按钮")
 
@@ -408,13 +418,11 @@ def main():
                 after_url = sb.get_current_url()
                 print(f"🔍 提交后URL: {after_url}")
 
-                # 如果仍停留在登录页，打印页面可见文本以便排查具体报错
+                # 如果仍停留在登录页，用 JS 读取页面可见文本以便排查具体报错
                 if "/login" in after_url:
-                    try:
-                        err_text = sb.get_page_text().strip().replace("\n", " | ")
-                        print(f"⚠️ 登录页提示内容: {err_text[:400]}")
-                    except Exception as e:
-                        print(f"⚠️ 读取登录页提示失败: {e}")
+                    err_text = js(sb, "return document.body ? document.body.innerText : '';", "")
+                    err_text = " | ".join([line.strip() for line in str(err_text).splitlines() if line.strip()])
+                    print(f"⚠️ 登录页提示内容: {err_text[:500]}")
 
                 sb.wait_for_ready_state_complete()
                 sb.open(f"{BASE_URL}/dash/billings")
